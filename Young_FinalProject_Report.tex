@@ -1,0 +1,246 @@
+\documentclass[11pt, letterpaper]{article}
+
+% Packages
+\usepackage[margin=1in]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{amsmath}
+\usepackage{parskip}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage[hidelinks]{hyperref} % load last
+
+% Page formatting
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{Data Mining Technical Report}
+\rhead{Fall 2026}
+\cfoot{\thepage}
+\setlength{\headheight}{15pt}
+\linespread{1.0}
+
+% Title information
+\title{
+    \textbf{Predicting Potentially Hazardous Asteroids}\\
+    \large Data Mining Final Project Report
+}
+\author{
+    Joshua Young \\
+    Kennesaw State University
+}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+% ==========================================
+\section{Executive Summary}
+% ==========================================
+
+The purpose of this project was to investigate whether the size and orbit of an
+asteroid could be used as indicators of whether NASA would classify it as a
+Potentially Hazardous Asteroid (PHA). To do so, a Kaggle dataset of NASA data on
+3,692 asteroids was analyzed. The results showed that, compared with the Logistic
+Regression baseline from Milestone~3, a depth-limited Decision
+Tree improved test accuracy from 90.9\% to 98.4\% and the F1-score from 0.758 to
+0.950, reduced the number of false alarms from 57 to 11, reduced the number of
+missed PHAs from 10 to 1, and increased the precision-recall area under the curve
+(PR-AUC) from 0.880 to 0.905.
+The problem however lies in the fact that the Decision Tree split into
+``hazardous'' and ``non-hazardous'' at two boundaries. Those
+boundaries are MOID~$\leq 0.05$~AU and $H \leq 22.25$, which are almost the
+same as the ones that NASA defines for a PHA. When these two features were
+taken out of the model, the F1-scores of both models fell under 0.40, and
+the overall accuracy of the models fell
+under the 84.4\% that was produced by always predicting ``non-hazardous.''
+This shows that the models are reproducing NASA's rule rather than finding new
+patterns. Therefore, the recommendation is to continue using the transparent two-threshold
+rule, or its equivalent (the depth-limited Decision Tree), for screening, and for
+future projects to focus on predictive models for targets that are not defined
+by the input features.
+
+
+% ==========================================
+\section{The Problem}
+% ==========================================
+
+\subsection{Background and Motivation}
+
+The NASA Asteroids Classification dataset \cite{kaggle} contains many variables that are relevant to understanding potentially hazardous asteroids (PHA) in terms of their physical and orbital properties. These asteroids receive priority for tracking and follow-up observation, which is overseen by NASA's Planetary Defense Coordination Office, so missing a hazardous asteroid costs more than a false alarm. Applying machine learning to the data makes it possible to examine which variables, in combination, lead to an asteroid being classified as a PHA, and whether a predictive model can provide useful information beyond NASA's current classification process.
+
+There is one significant problem with this dataset. Only 15.6\% of the asteroids are labeled hazardous, so a model that always predicts ``not hazardous'' would still be 84.4\% accurate. Therefore, it is important to measure how well a model identifies hazardous asteroids, not just how well it classifies asteroids overall.
+
+
+\subsection{Research Question}
+
+This study assesses whether an asteroid's size and orbital characteristics can be used to determine whether NASA classifies it as potentially hazardous. NASA uses two metrics when it classifies asteroids as potentially hazardous. The first is a minimum orbit intersection distance (MOID), the closest distance between the asteroid's orbit and Earth's orbit, of 0.05~AU or lower; the second is an absolute magnitude ($H$) of 22 or less \cite{cneos}. The absolute magnitude is a measurement of how bright an asteroid is and therefore is a good indication of its size, with a lower $H$ meaning a larger asteroid.
+
+Since both metrics are found in the dataset, a model could achieve very accurate results simply by replicating NASA's established classification rule. A secondary research question is therefore whether the other orbital characteristics can predict the hazardous classification without MOID and $H$.
+
+
+% ==========================================
+\section{The Solution}
+% ==========================================
+
+\subsection{Dataset and Preprocessing}
+
+The initial dataset contains 4,687 observations across 40 variables, reflecting close passes of asteroids near Earth. Only one observation per asteroid was kept (the one reflecting its closest pass), so no asteroid is duplicated in the dataset. As a result, 3,692 unique asteroids are left.
+
+Twenty-eight features were dropped from the dataset, including redundant features, identifiers, date and time stamps, constant values, estimated diameters, and observation-quality indicators. Estimated diameters were dropped since they are computed from absolute magnitude. The 11 remaining features are absolute magnitude, MOID, miss distance, relative velocity, eccentricity, semi-major axis, inclination, longitude of the ascending node, perihelion distance, perihelion argument, and mean anomaly.
+
+The dataset was split into 80/20 train/test subsets, resulting in 2,953 asteroids in the training subset and 739 asteroids in the testing subset. Stratified sampling was used to keep the same proportion of hazardous asteroids in both subsets (15.6\%). Both models were created using the scikit-learn library \cite{sklearn} with balanced class weights.
+
+
+\subsection{Baseline Model}
+
+The baseline model from Milestone~3 is a Logistic Regression model using standardized features and balanced class weights. It scored 90.9\% accuracy, 0.648 precision, 0.913 recall, and an F1-score of 0.758 on the test data. It also had 57 false alarms and missed 10 hazardous asteroids. In comparison, NASA's two-condition rule achieved 99.5\% accuracy when applied to the same test set.
+
+This difference can be traced to the shape of the model's decision boundary. Unlike NASA's rule, which requires both MOID~$\leq 0.05$~AU and $H \leq 22$, Logistic Regression uses a single linear decision boundary based on the weighted sum of the input variables. Out of 57 false positives, 56 met only one of the two conditions, while nine of the ten missed hazardous asteroids met both. These results show the limitation of Logistic Regression in representing the ``and'' condition in NASA's classification rule.
+
+
+\subsection{Final Model}
+
+The final Decision Tree model was trained on the same 11 features, split, and class weights. Decision Trees are classification algorithms that ask a series of yes-or-no questions, where each question checks one attribute. Because a Decision Tree asks one yes-or-no question about one feature at a time, it can represent two threshold conditions that must both be met. The tree's maximum depth was determined using 5-fold stratified cross-validation on the training set only, scored with F1. At a depth of 1, the classifier had an F1-score of 0.474 because a single split could only evaluate one of NASA's two conditions. The classifier jumped to an F1-score of 0.976 at a depth of 2, and while deeper trees provided some improvement, it was minimal, with an F1-score of 0.981 at a depth of 6. Since the difference between the results was less than the standard deviation of the cross-validation results, depth 2 was chosen for the Decision Tree. It performed as well as the deeper trees and provides a simple model that is easy to verify.
+
+
+\subsection{Model Evaluation}
+
+Table~\ref{tab:model-comparison} compares the Decision Tree and baseline models on the test set. The Decision Tree showed improvements over the baseline on every metric. Since only a small percentage of the asteroids are hazardous (15.6\%), F1-score is a more meaningful measure than accuracy; it rose from 0.758 to 0.950. Precision rose from 0.648 to 0.912, which means that approximately 9 in 10 hazardous flags were correct. Recall increased from 0.913 to 0.991, which means that the Decision Tree captured 114 of the 115 hazardous asteroids in the test set.
+
+\begin{table}[H]
+    \centering
+    \caption{Comparison of baseline and final models on the test set}
+    \label{tab:model-comparison}
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Metric} &
+        \textbf{Logistic Regression} &
+        \textbf{Decision Tree} \\
+        \midrule
+        Accuracy           & 0.909 & 0.984 \\
+        Precision          & 0.648 & 0.912 \\
+        Recall             & 0.913 & 0.991 \\
+        F1-score           & 0.758 & 0.950 \\
+        ROC-AUC            & 0.977 & 0.987 \\
+        PR-AUC             & 0.880 & 0.905 \\
+        5-fold CV accuracy & 0.913 $\pm$ 0.013 & 0.991 $\pm$ 0.002 \\
+        False Positives    & 57 & 11 \\
+        False Negatives    & 10 & 1 \\
+        \bottomrule
+    \end{tabular}
+
+    \vspace{4pt}
+    {\footnotesize Test set: 739 asteroids (115 hazardous). Always predicting
+    ``not hazardous'' scores 0.844 accuracy; random PR-AUC is 0.156.}
+\end{table}
+
+The two AUC measures in Table~\ref{tab:model-comparison} also improved. PR-AUC rose from 0.880 to 0.905 and ROC-AUC rose from 0.977 to 0.987. PR-AUC is the more useful of the two for this dataset because a random model would only score 0.156. The 5-fold cross-validation accuracy rose from 91.3\% to 99.1\%, which shows that the improvement was not caused by a lucky split.
+
+
+% ==========================================
+\section{Key Findings}
+% ==========================================
+
+\subsection{Model Performance}
+
+In Figure~\ref{fig:confusion-matrix}, the confusion matrices show how the Decision Tree reduced both false positives and false negatives. The number of false positives was reduced from 57 to 11 and the number of false negatives was reduced from 10 to 1. Reducing one type of error typically increases the other, but the reduction in both suggests that the Decision Tree's structure was a better fit for NASA's classification rule.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{confusion_matrices.png}
+    \caption{Confusion matrices for the Logistic Regression baseline (left)
+             and the depth-2 Decision Tree (right) on the test set.}
+    \label{fig:confusion-matrix}
+\end{figure}
+
+The remaining classification errors were near NASA's absolute magnitude threshold. All 11 false positives had a MOID below 0.05~AU and an absolute magnitude of 22.0--22.2. Despite not meeting NASA's classification threshold, the single false negative with an absolute magnitude of $H = 22.6$ was labeled hazardous in the dataset. Applying NASA's rule directly also does not identify the asteroid as hazardous. All 12 classification errors were near the absolute magnitude threshold.
+
+\subsection{Target Leakage Analysis}
+
+Figure~\ref{fig:rule-scatter} shows how MOID, absolute magnitude, and NASA's hazardous classification relate to each other. Almost all of the hazardous asteroids are in the area that would be defined as hazardous based on NASA's two thresholds. The Decision Tree's splits at MOID~$\leq 0.05$~AU and $H \leq 22.25$ closely match the thresholds. Even though NASA's classification rule was never provided to the model, the Decision Tree was still able to reproduce it using the training set. One minor difference is that the absolute magnitude threshold is slightly higher than NASA's because several training asteroids with $H$ values between 22.1 and 22.2 were labeled hazardous. The use of balanced class weights may have been the cause of this difference.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.6\textwidth]{fig_rule_scatter.png}
+    \caption{MOID (log scale) vs.\ absolute magnitude $H$. Red dashed lines mark
+             NASA's thresholds (MOID $= 0.05$ AU, $H = 22$); hazardous asteroids
+             fill the lower-left region.}
+    \label{fig:rule-scatter}
+\end{figure}
+
+Since NASA defines the classification based on MOID and $H$, both models were retrained without these two features to determine the predictive ability of the remaining nine features. The depth limit of the Decision Tree was also removed to accommodate more complex decision boundaries.
+
+Table~\ref{tab:leakage} shows the results of this experiment. The F1-score dropped to 0.381 for Logistic Regression and 0.393 for the Decision Tree. The models had accuracies of 67.4\% and 81.2\%, respectively, both lower than the majority-class baseline accuracy of 84.4\%. PR-AUC also fell to 0.315 for Logistic Regression and 0.249 for the Decision Tree, compared with the random baseline of 0.156.
+
+Although the remaining features provide some predictive value, the substantial decrease in performance shows that both models relied greatly on MOID and absolute magnitude to make predictions. These results indicate that the final model's performance is primarily a result of reproducing NASA's classification rule rather than identifying new predictive patterns.
+
+\begin{table}[H]
+    \centering
+    \caption{Test-set performance with and without MOID and $H$}
+    \label{tab:leakage}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Model} & \textbf{Accuracy} & \textbf{F1} & \textbf{PR-AUC} \\
+        \midrule
+        Logistic Regression, all 11 features          & 0.909 & 0.758 & 0.880 \\
+        Logistic Regression, without MOID \& $H$      & 0.674 & 0.381 & 0.315 \\
+        Decision Tree (depth 2), all 11 features      & 0.984 & 0.950 & 0.905 \\
+        Decision Tree (no limit), without MOID \& $H$ & 0.812 & 0.393 & 0.249 \\
+        \midrule
+        Always ``not hazardous''                      & 0.844 & 0.000 & 0.156 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+
+\subsection{Limitations}
+
+\begin{itemize}
+    \item The target label is based on two of the input features. As a result, the model's high performance reflects its ability to reproduce NASA's classification rule, not an ability to identify new predictive patterns.
+
+    \item There are only 115 hazardous asteroids in the test set. One more false negative would reduce recall by approximately 0.9 percentage points. This makes the evaluation metrics sensitive to a small number of errors.
+
+    \item The dataset is a single snapshot of NASA's database. NASA continuously updates its estimates for the orbit and size of all asteroids. This could explain why some asteroids labeled hazardous fell outside of the $H \leq 22$ threshold.
+\end{itemize}
+
+
+% ==========================================
+\section{Actionable Recommendation}
+% ==========================================
+
+Based on the results of the project, the following recommendations are proposed for NASA's Planetary Defense Coordination Office:
+
+\begin{enumerate}
+\item \textbf{Continue to use NASA's two-threshold rule.}
+Use the two-threshold rule (MOID~$\leq 0.05$~AU and $H \leq 22$) to screen asteroids. While the depth-2 Decision Tree correctly classified 114 of the 115 hazardous asteroids in the test set, a machine learning model adds little or no value when the classification is already determined by a known rule.
+
+\item \textbf{Re-review asteroids near the classification boundaries.}
+Of the twelve misclassifications from the final model, all had a MOID less than 0.05~AU and an absolute magnitude between 22.0 and 22.6. Those asteroids which have a MOID below 0.05~AU and an absolute magnitude within this range should receive special consideration, because small variations in the estimate of their size may result in a different classification for them.
+
+\item \textbf{Do not rely solely on the remaining orbital characteristics.}
+Without MOID and absolute magnitude, both models were less accurate than a baseline that always predicts the most common class. Based on these results, the other nine characteristics provide very little predictive information and should not be relied on by themselves to decide which asteroids deserve high-priority observation.
+\end{enumerate}
+
+Future modeling efforts should focus on predicting outcomes that are not directly defined by the input features, such as asteroid impact probability.
+
+
+\begin{thebibliography}{9}
+
+\bibitem{kaggle}
+L.~Bansal, ``NASA Asteroids Classification,'' Kaggle.
+\url{https://www.kaggle.com/datasets/lovishbansal123/nasa-asteroids-classification}
+
+\bibitem{cneos}
+NASA Center for Near Earth Object Studies, ``NEO Groups.''
+\url{https://cneos.jpl.nasa.gov/about/neo_groups.html}
+
+\bibitem{sklearn}
+F.~Pedregosa et al., ``Scikit-learn: Machine Learning in Python,''
+\textit{Journal of Machine Learning Research}, vol.~12, pp.~2825--2830, 2011.
+
+\end{thebibliography}
+
+\end{document}
